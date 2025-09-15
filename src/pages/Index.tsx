@@ -16,7 +16,6 @@ import {
   ArrowRight,
   Map as MapIcon
 } from "lucide-react";
-import DemoFeatures from "@/components/DemoFeatures";
 
 const Index = () => {
   const features = [
@@ -185,9 +184,6 @@ const Index = () => {
           </div>
         </div>
       </div>
-
-      {/* Demo Section */}
-      <DemoFeatures />
 
       {/* Benefits Section */}
       <div className="py-20 bg-muted/30">
