@@ -23,7 +23,7 @@ interface MapProps {
 
 const Map: React.FC<MapProps> = ({
   className = '',
-  center = [40.7128, -74.0060], // Default to NYC
+  center = [40.7128, -74.0060], // Default to NYC if nothing passed
   zoom = 13,
   gpxData,
   userLocation,
@@ -38,61 +38,57 @@ const Map: React.FC<MapProps> = ({
   const [isTracking, setIsTracking] = useState(false);
 
   useEffect(() => {
-    if (!mapRef.current) return;
-
-    // Initialize map
-    const map = L.map(mapRef.current, {
-      center,
-      zoom,
-      zoomControl: showControls,
-    });
-
-    // Add tile layer
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '© OpenStreetMap contributors'
-    }).addTo(map);
-
-    mapInstanceRef.current = map;
-
-    // Add custom controls if enabled
-    if (showControls) {
-      const locationControl = L.Control.extend({
-        onAdd: function() {
-          const btn = L.DomUtil.create('button', 'bg-primary text-primary-foreground p-2 rounded-lg shadow-nav hover:bg-primary-glow transition-nav');
-          btn.innerHTML = '📍';
-          btn.title = 'Find My Location';
-          btn.style.fontSize = '16px';
-          btn.style.border = 'none';
-          btn.style.cursor = 'pointer';
-          
-          L.DomEvent.on(btn, 'click', () => {
-            if ('geolocation' in navigator) {
-              setIsTracking(true);
-              navigator.geolocation.getCurrentPosition(
-                (position) => {
-                  const { latitude, longitude } = position.coords;
-                  map.setView([latitude, longitude], 16);
-                  onLocationUpdate?.(latitude, longitude);
-                  setIsTracking(false);
-                },
-                (error) => {
-                  console.error('Error getting location:', error);
-                  setIsTracking(false);
-                }
-              );
-            }
-          });
-          
-          return btn;
-        }
+    if (mapRef.current && !mapInstanceRef.current) {
+      // Initialize map
+      const map = L.map(mapRef.current, {
+        center,
+        zoom,
+        zoomControl: showControls,
       });
 
-      new locationControl({ position: 'topright' }).addTo(map);
-    }
+      // Add tile layer
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
 
-    return () => {
-      map.remove();
-    };
+      mapInstanceRef.current = map;
+
+      // Add custom controls if enabled
+      if (showControls) {
+        const locationControl = L.Control.extend({
+          onAdd: function() {
+            const btn = L.DomUtil.create('button', 'bg-primary text-primary-foreground p-2 rounded-lg shadow-nav hover:bg-primary-glow transition-nav');
+            btn.innerHTML = '📍';
+            btn.title = 'Find My Location';
+            btn.style.fontSize = '16px';
+            btn.style.border = 'none';
+            btn.style.cursor = 'pointer';
+            
+            L.DomEvent.on(btn, 'click', () => {
+              if ('geolocation' in navigator) {
+                setIsTracking(true);
+                navigator.geolocation.getCurrentPosition(
+                  (position) => {
+                    const { latitude, longitude } = position.coords;
+                    map.setView([latitude, longitude], 16);
+                    onLocationUpdate?.(latitude, longitude);
+                    setIsTracking(false);
+                  },
+                  (error) => {
+                    console.error('Error getting location:', error);
+                    setIsTracking(false);
+                  }
+                );
+              }
+            });
+            
+            return btn;
+          }
+        });
+
+        new locationControl({ position: 'topright' }).addTo(map);
+      }
+    }
   }, [center, zoom, showControls, onLocationUpdate]);
 
   // Update user location marker

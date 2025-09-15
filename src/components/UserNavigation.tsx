@@ -257,13 +257,34 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
 
   function getFirstGpxCoordinate(gpxData?: string): [number, number] | undefined {
     if (!gpxData) return undefined;
-    // Remove unnecessary escapes before . and -
     const match = gpxData.match(/<trkpt lat="([0-9.-]+)" lon="([0-9.-]+)"/);
     if (match) {
       return [parseFloat(match[1]), parseFloat(match[2])];
     }
     return undefined;
   }
+
+  useEffect(() => {
+  // Replace with real fetch logic later
+  const gpxData = '';           // or some default GPX XML string
+  const fileName = 'route.gpx';  // or an empty string
+
+  const firstCoord = getFirstGpxCoordinate(gpxData);
+
+  setNavState({
+    status: 'ready',
+    gpxData,
+    fileName,
+    targetLocation: firstCoord,
+    distance: 2.1,
+    estimatedTime: 25,
+    progress: 0,
+    currentInstruction: 'Head north toward the starting point',
+    nextInstruction: 'Turn right on E 59th St'
+  });
+}, [token]);
+
+
 
   if (navState.status === 'loading') {
     return (
