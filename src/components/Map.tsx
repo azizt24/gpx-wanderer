@@ -196,8 +196,8 @@ const Map: React.FC<MapProps> = ({
   }, [gpxData]);
 
   useEffect(() => {
-    if (mapRef.current && center) {
-      mapRef.current.setView(center, zoom);
+    if (mapInstanceRef.current && center) {
+      mapInstanceRef.current.setView(center, zoom);
     }
   }, [center, zoom]);
 
