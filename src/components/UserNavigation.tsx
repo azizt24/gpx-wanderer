@@ -265,24 +265,42 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
   }
 
   useEffect(() => {
-  // Replace with real fetch logic later
-  const gpxData = '';           // or some default GPX XML string
-  const fileName = 'route.gpx';  // or an empty string
+    if (!token) {
+      setNavState({ status: 'error' });
+      return;
+    }
 
-  const firstCoord = getFirstGpxCoordinate(gpxData);
+    // Load GPX data for the token/key
+    const storedData = localStorage.getItem(`navigation_${token}`);
+    if (storedData) {
+      const { gpxData, filename } = JSON.parse(storedData);
+      const startCoord = getFirstGpxCoordinate(gpxData);
 
-  setNavState({
-    status: 'ready',
-    gpxData,
-    fileName,
-    targetLocation: firstCoord,
-    distance: 2.1,
-    estimatedTime: 25,
-    progress: 0,
-    currentInstruction: 'Head north toward the starting point',
-    nextInstruction: 'Turn right on E 59th St'
-  });
-}, [token]);
+      // Get user's current location
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const userLocation: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+        setNavState({
+          status: 'ready',
+          gpxData,
+          fileName: filename,
+          targetLocation: startCoord,
+          currentLocation: userLocation,
+          // ...other fields as needed
+        });
+      }, () => {
+        // If location fails, just show the route
+        setNavState({
+          status: 'ready',
+          gpxData,
+          fileName: filename,
+          targetLocation: startCoord,
+          // ...other fields as needed
+        });
+      });
+    } else {
+      setNavState({ status: 'error' }); // No GPX found for this key
+    }
+  }, [token]);
 
 
 
