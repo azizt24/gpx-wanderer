@@ -15,6 +15,11 @@ const buttonVariants = cva(
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
+        nav: "nav-gradient text-white shadow-nav hover:shadow-lg transform hover:scale-105 transition-nav",
+        route: "route-gradient text-white shadow-float hover:shadow-nav transform hover:scale-105 transition-nav",
+        success: "bg-success text-success-foreground hover:bg-success/90 shadow-float",
+        warning: "bg-warning text-warning-foreground hover:bg-warning/90",
+        error: "bg-error text-error-foreground hover:bg-error/90",
       },
       size: {
         default: "h-10 px-4 py-2",
