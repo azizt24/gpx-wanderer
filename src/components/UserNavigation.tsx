@@ -96,7 +96,7 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
         nextInstruction: 'Turn right on E 59th St'
       });
     }, 1500);
-  }, [token]);
+  }, [token, mockGpxData]);
 
   const startNavigation = () => {
     if (!('geolocation' in navigator)) {
@@ -236,7 +236,8 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     }
   };
 
-  const getStatusColor = () => {
+  // Update getStatusColor to return only allowed variants
+  const getStatusColor = (): "default" | "secondary" | "destructive" => {
     switch (navState.status) {
       case 'ready':
         return 'default';
@@ -305,7 +306,7 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
               <div>
                 <h1 className="font-semibold">{navState.fileName}</h1>
                 <div className="flex items-center space-x-2">
-                  <Badge variant={getStatusColor() as any}>
+                  <Badge variant={getStatusColor()}>
                     {navState.status === 'ready' && 'Ready to Start'}
                     {navState.status === 'navigating' && 'Navigating'}
                     {navState.status === 'completed' && 'Completed'}
