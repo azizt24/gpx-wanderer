@@ -31,7 +31,7 @@ const Map: React.FC<MapProps> = ({
   onLocationUpdate,
   showControls = true
 }) => {
-  const mapRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const userMarkerRef = useRef<L.Marker | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
@@ -194,6 +194,12 @@ const Map: React.FC<MapProps> = ({
       console.error('Error parsing GPX data:', error);
     }
   }, [gpxData]);
+
+  useEffect(() => {
+    if (mapRef.current && center) {
+      mapRef.current.setView(center, zoom);
+    }
+  }, [center, zoom]);
 
   return (
     <div className={`relative ${className}`}>

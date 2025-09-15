@@ -63,12 +63,13 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
       const demoData = localStorage.getItem(`demo_navigation_${token}`);
       if (demoData) {
         const { gpxData, filename } = JSON.parse(demoData);
+        const firstCoord = getFirstGpxCoordinate(gpxData);
         setTimeout(() => {
           setNavState({
             status: 'ready',
             gpxData,
             fileName: filename,
-            targetLocation: [40.7681, -73.9819], // First point of demo GPX
+            targetLocation: firstCoord, // Use parsed coordinate
             distance: 2.1,
             estimatedTime: 25,
             progress: 0,
@@ -83,12 +84,13 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     }
 
     // Regular token handling - simulate loading GPX data
+    const firstCoord = getFirstGpxCoordinate(mockGpxData);
     setTimeout(() => {
       setNavState({
         status: 'ready',
         gpxData: mockGpxData,
         fileName: 'Central Park Route.gpx',
-        targetLocation: [40.7589, -73.9851],
+        targetLocation: firstCoord, // Use parsed coordinate
         distance: 2.1,
         estimatedTime: 25,
         progress: 0,
@@ -252,6 +254,16 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
         return 'secondary';
     }
   };
+
+  function getFirstGpxCoordinate(gpxData?: string): [number, number] | undefined {
+    if (!gpxData) return undefined;
+    // Remove unnecessary escapes before . and -
+    const match = gpxData.match(/<trkpt lat="([0-9.-]+)" lon="([0-9.-]+)"/);
+    if (match) {
+      return [parseFloat(match[1]), parseFloat(match[2])];
+    }
+    return undefined;
+  }
 
   if (navState.status === 'loading') {
     return (
