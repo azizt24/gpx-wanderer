@@ -30,7 +30,7 @@ export interface UserSession {
 
 // Mock WebSocket service for real-time updates
 class MockWebSocketService {
-  private listeners: ((data: any) => void)[] = [];
+  private listeners: Array<(data: { type: string; payload: unknown }) => void> = [];
   private isConnected = false;
 
   connect(token?: string): Promise<void> {
@@ -49,14 +49,13 @@ class MockWebSocketService {
     console.log('Mock WebSocket disconnected');
   }
 
-  send(data: any): void {
+  send(data: { type: string; payload: unknown }): void {
     if (!this.isConnected) return;
-    
+
     console.log('Mock WebSocket sending:', data);
-    
+
     // Simulate server response for GPS updates
     if (data.type === 'gpsUpdate') {
-      // Broadcast to admin listeners (simulated)
       setTimeout(() => {
         this.listeners.forEach(listener => {
           listener({
@@ -68,7 +67,7 @@ class MockWebSocketService {
     }
   }
 
-  onMessage(callback: (data: any) => void): void {
+  onMessage(callback: (data: { type: string; payload: unknown }) => void): void {
     this.listeners.push(callback);
   }
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -6,10 +7,7 @@ import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { Navigation, MapPin, Clock, Route, AlertTriangle, CheckCircle, Play, Pause } from 'lucide-react';
 import Map from './Map';
-
-interface NavigationProps {
-  token?: string;
-}
+import { supabaseApi, realTimeService } from '@/services/supabaseApi';
 
 interface NavigationState {
   status: 'loading' | 'ready' | 'navigating' | 'completed' | 'expired' | 'error';
@@ -25,29 +23,15 @@ interface NavigationState {
   nextInstruction?: string;
 }
 
-const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
+const UserNavigation: React.FC = () => {
+  const { token } = useParams<{ token: string }>();
   const [navState, setNavState] = useState<NavigationState>({ status: 'loading' });
   const [isTracking, setIsTracking] = useState(false);
   const [watchId, setWatchId] = useState<number | null>(null);
-  const wsRef = useRef<WebSocket | null>(null);
+  const [webSocketConnected, setWebSocketConnected] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
-
-  // Mock GPX data for demonstration
-  const mockGpxData = `<?xml version="1.0"?>
-<gpx version="1.1" creator="GPX Navigation Demo">
-  <trk>
-    <name>Sample Route</name>
-    <trkseg>
-      <trkpt lat="40.7589" lon="-73.9851"><ele>10</ele></trkpt>
-      <trkpt lat="40.7614" lon="-73.9776"><ele>12</ele></trkpt>
-      <trkpt lat="40.7648" lon="-73.9734"><ele>15</ele></trkpt>
-      <trkpt lat="40.7692" lon="-73.9715"><ele>18</ele></trkpt>
-      <trkpt lat="40.7736" lon="-73.9708"><ele>20</ele></trkpt>
-      <trkpt lat="40.7764" lon="-73.9710"><ele>22</ele></trkpt>
-      <trkpt lat="40.7790" lon="-73.9718"><ele>25</ele></trkpt>
-    </trkseg>
-  </trk>
-</gpx>`;
 
   useEffect(() => {
     if (!token) {
@@ -55,50 +39,71 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
       return;
     }
 
-    // Check if this is a demo token
-    const isDemoToken = token.startsWith('demo_');
-    
-    if (isDemoToken) {
-      // Load demo data
-      const demoData = localStorage.getItem(`demo_navigation_${token}`);
-      if (demoData) {
-        const { gpxData, filename } = JSON.parse(demoData);
-        const firstCoord = getFirstGpxCoordinate(gpxData);
-        setTimeout(() => {
-          setNavState({
-            status: 'ready',
-            gpxData,
-            fileName: filename,
-            targetLocation: firstCoord, // Use parsed coordinate
-            distance: 2.1,
-            estimatedTime: 25,
-            progress: 0,
-            currentInstruction: 'Head to the starting point at Columbus Circle',
-            nextInstruction: 'Follow the blue route through Central Park'
-          });
-        }, 1500);
-      } else {
-        setNavState({ status: 'expired' });
-      }
-      return;
-    }
+    const storedData = localStorage.getItem(`navigation_${token}`);
+    if (storedData) {
+      const { gpxData, filename } = JSON.parse(storedData);
+      const startCoord = getFirstGpxCoordinate(gpxData);
 
-    // Regular token handling - simulate loading GPX data
-    const firstCoord = getFirstGpxCoordinate(mockGpxData);
-    setTimeout(() => {
+      navigator.geolocation.getCurrentPosition((pos) => {
+        const userLocation: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+        setNavState({
+          status: 'ready',
+          gpxData,
+          fileName: filename,
+          targetLocation: startCoord,
+          currentLocation: userLocation,
+        });
+      }, () => {
+        setNavState({
+          status: 'ready',
+          gpxData,
+          fileName: filename,
+          targetLocation: startCoord,
+        });
+      });
+    } else {
+      setNavState({ status: 'error' });
+    }
+  }, [token]);
+
+  const loadNavigationData = async () => {
+    try {
+      const data = await supabaseApi.getNavigationByToken(token!);
+      if (!data) {
+        setError('Navigation link is invalid, expired, or already used.');
+        return;
+      }
+      
+      const firstCoord = getFirstGpxCoordinate(data.gpxData);
       setNavState({
         status: 'ready',
-        gpxData: mockGpxData,
-        fileName: 'Central Park Route.gpx',
-        targetLocation: firstCoord, // Use parsed coordinate
-        distance: 2.1,
+        gpxData: data.gpxData,
+        fileName: data.filename,
+        targetLocation: firstCoord,
+        distance: 2.1, // This would be calculated from GPX data
         estimatedTime: 25,
         progress: 0,
-        currentInstruction: 'Head north toward the starting point',
-        nextInstruction: 'Turn right on E 59th St'
+        currentInstruction: 'Head to the starting point',
+        nextInstruction: 'Follow the blue route'
       });
-    }, 1500);
-  }, [token, mockGpxData]);
+      
+      await connectWebSocket();
+    } catch (error) {
+      console.error('Error loading navigation data:', error);
+      setError('Failed to load navigation data.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const connectWebSocket = async () => {
+    try {
+      await realTimeService.connect(token);
+      setWebSocketConnected(realTimeService.isConnectedState());
+    } catch (error) {
+      console.error('Real-time connection failed:', error);
+    }
+  };
 
   const startNavigation = () => {
     if (!('geolocation' in navigator)) {
@@ -115,7 +120,7 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
 
     // Start watching position
     const id = navigator.geolocation.watchPosition(
-      (position) => {
+      async (position) => {
         const { latitude, longitude } = position.coords;
         const newLocation: [number, number] = [latitude, longitude];
         
@@ -125,17 +130,24 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
           progress: Math.min((prev.progress || 0) + 5, 100), // Simulate progress
         }));
 
-        // Simulate WebSocket update
-        if (wsRef.current?.readyState === WebSocket.OPEN) {
-          wsRef.current.send(JSON.stringify({
+        // Send real-time updates
+        if (realTimeService.isConnectedState()) {
+          realTimeService.send({
             type: 'gpsUpdate',
             payload: {
               token,
-              lat: latitude,
-              lon: longitude,
-              timestamp: new Date().toISOString(),
+              lat: position.coords.latitude,
+              lon: position.coords.longitude,
+              timestamp: new Date().toISOString()
             }
-          }));
+          });
+        }
+
+        // Update location via API (this will trigger real-time updates)
+        try {
+          await supabaseApi.updateUserLocation(token!, position.coords.latitude, position.coords.longitude);
+        } catch (error) {
+          console.error('Failed to update location via API:', error);
         }
 
         // Update instructions based on progress
@@ -179,17 +191,6 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
 
     setWatchId(id);
 
-    // Simulate WebSocket connection
-    try {
-      const ws = new WebSocket(`ws://localhost:3001/ws`);
-      ws.onopen = () => {
-        ws.send(JSON.stringify({ type: 'role', role: 'user', token }));
-      };
-      wsRef.current = ws;
-    } catch (error) {
-      console.log('WebSocket connection failed (demo mode)');
-    }
-
     toast({
       title: 'Navigation started',
       description: 'Follow the blue route to your destination.',
@@ -201,10 +202,6 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     if (watchId !== null) {
       navigator.geolocation.clearWatch(watchId);
       setWatchId(null);
-    }
-    if (wsRef.current) {
-      wsRef.current.close();
-      wsRef.current = null;
     }
   };
 
@@ -238,7 +235,6 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     }
   };
 
-  // Update getStatusColor to return only allowed variants
   const getStatusColor = (): "default" | "secondary" | "destructive" => {
     switch (navState.status) {
       case 'ready':
@@ -264,47 +260,7 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     return undefined;
   }
 
-  useEffect(() => {
-    if (!token) {
-      setNavState({ status: 'error' });
-      return;
-    }
-
-    // Load GPX data for the token/key
-    const storedData = localStorage.getItem(`navigation_${token}`);
-    if (storedData) {
-      const { gpxData, filename } = JSON.parse(storedData);
-      const startCoord = getFirstGpxCoordinate(gpxData);
-
-      // Get user's current location
-      navigator.geolocation.getCurrentPosition((pos) => {
-        const userLocation: [number, number] = [pos.coords.latitude, pos.coords.longitude];
-        setNavState({
-          status: 'ready',
-          gpxData,
-          fileName: filename,
-          targetLocation: startCoord,
-          currentLocation: userLocation,
-          // ...other fields as needed
-        });
-      }, () => {
-        // If location fails, just show the route
-        setNavState({
-          status: 'ready',
-          gpxData,
-          fileName: filename,
-          targetLocation: startCoord,
-          // ...other fields as needed
-        });
-      });
-    } else {
-      setNavState({ status: 'error' }); // No GPX found for this key
-    }
-  }, [token]);
-
-
-
-  if (navState.status === 'loading') {
+  if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Card className="w-full max-w-md">
@@ -320,7 +276,7 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
     );
   }
 
-  if (navState.status === 'error' || navState.status === 'expired') {
+  if (error || navState.status === 'error' || navState.status === 'expired') {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <Card className="w-full max-w-md">
@@ -332,10 +288,9 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
               {navState.status === 'expired' ? 'Link Expired' : 'Navigation Error'}
             </h2>
             <p className="text-muted-foreground mb-4">
-              {navState.status === 'expired' 
+              {error || (navState.status === 'expired' 
                 ? 'This navigation link has expired or been used already.'
-                : 'Unable to load the navigation route. Please check the link and try again.'
-              }
+                : 'Unable to load the navigation route. Please check the link and try again.')}
             </p>
             <Button variant="outline" onClick={() => window.location.href = '/'}>
               Return to Home
@@ -362,6 +317,9 @@ const UserNavigation: React.FC<NavigationProps> = ({ token }) => {
                     {navState.status === 'navigating' && 'Navigating'}
                     {navState.status === 'completed' && 'Completed'}
                   </Badge>
+                  {webSocketConnected && (
+                    <Badge variant="secondary" className="text-xs">Live</Badge>
+                  )}
                   {navState.distance && (
                     <span className="text-sm text-muted-foreground">
                       {navState.distance}km • ~{navState.estimatedTime}min
