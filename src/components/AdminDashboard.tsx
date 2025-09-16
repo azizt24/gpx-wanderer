@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -6,45 +6,77 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Upload, Download, Eye, Trash2, Link, MapPin, Users } from 'lucide-react';
+import { Upload, Download, Eye, Trash2, Link, MapPin, Users, RefreshCw } from 'lucide-react';
 import Map from './Map';
-import { v4 as uuidv4 } from 'uuid';
-
-interface GPXFile {
-  id: string;
-  filename: string;
-  originalName: string;
-  uploadedAt: string;
-  size: number;
-  gpxData: string;
-}
-
-interface GeneratedLink {
-  token: string;
-  gpxFileId: string;
-  filename: string;
-  used: boolean;
-  expiresAt: string;
-  createdAt: string;
-}
-
-interface UserSession {
-  token: string;
-  userId: string;
-  lat: number;
-  lon: number;
-  timestamp: string;
-  status: 'navigating' | 'completed' | 'expired';
-}
+import { supabaseApi, realTimeService, type GPXFile, type NavigationLink, type UserSession } from '@/services/supabaseApi';
 
 const AdminDashboard: React.FC = () => {
   const [gpxFiles, setGpxFiles] = useState<GPXFile[]>([]);
-  const [generatedLinks, setGeneratedLinks] = useState<GeneratedLink[]>([]);
+  const [navigationLinks, setNavigationLinks] = useState<NavigationLink[]>([]);
   const [userSessions, setUserSessions] = useState<UserSession[]>([]);
-  const [selectedGpx, setSelectedGpx] = useState<GPXFile | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [selectedGpx, setSelectedGpx] = useState<{ file: GPXFile; content: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [webSocketConnected, setWebSocketConnected] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    loadData();
+    connectWebSocket();
+    
+    return () => {
+      realTimeService.disconnect();
+    };
+  }, []);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [gpxFiles, navigationLinks, userSessions] = await Promise.all([
+        supabaseApi.getGpxFiles(),
+        supabaseApi.getNavigationLinks(),
+        supabaseApi.getUserSessions()
+      ]);
+      
+      setGpxFiles(gpxFiles);
+      setNavigationLinks(navigationLinks);
+      setUserSessions(userSessions);
+    } catch (error) {
+      console.error('Error loading data:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to load data",
+        variant: "destructive",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const connectWebSocket = async () => {
+    try {
+      await realTimeService.connect();
+      realTimeService.onMessage((data) => {
+        if (data.type === 'userLocationUpdate') {
+          // Update user sessions in real-time
+          setUserSessions(prev => {
+            const updated = [...prev];
+            const index = updated.findIndex(s => s.token === data.payload.token);
+            if (index !== -1) {
+              updated[index] = { ...updated[index], ...data.payload };
+            } else {
+              updated.push(data.payload);
+            }
+            return updated;
+          });
+        }
+      });
+      setWebSocketConnected(realTimeService.isConnectedState());
+    } catch (error) {
+      console.error('Real-time connection failed:', error);
+    }
+  };
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -52,81 +84,100 @@ const AdminDashboard: React.FC = () => {
 
     if (!file.name.toLowerCase().endsWith('.gpx')) {
       toast({
-        title: 'Invalid file type',
-        description: 'Please upload a .gpx file',
-        variant: 'destructive',
+        title: "Invalid file type",
+        description: "Please upload a .gpx file",
+        variant: "destructive",
       });
       return;
     }
 
-    setIsUploading(true);
-    
     try {
-      const content = await file.text();
-      const newGpxFile: GPXFile = {
-        id: uuidv4(),
-        filename: `${Date.now()}_${file.name}`,
-        originalName: file.name,
-        uploadedAt: new Date().toISOString(),
-        size: file.size,
-        gpxData: content,
-      };
-
-      setGpxFiles(prev => [newGpxFile, ...prev]);
+      setUploading(true);
+      const gpxFile = await supabaseApi.uploadGpxFile(file);
+      setGpxFiles(prev => [gpxFile, ...prev]);
       
       toast({
-        title: 'GPX file uploaded successfully',
-        description: `${file.name} has been processed and is ready for navigation.`,
+        title: "Success",
+        description: "GPX file uploaded successfully",
       });
+      
+      // Reset file input
+      event.target.value = '';
     } catch (error) {
+      console.error('Upload error:', error);
       toast({
-        title: 'Upload failed',
-        description: 'Failed to process the GPX file. Please try again.',
-        variant: 'destructive',
+        title: "Upload failed",
+        description: error instanceof Error ? error.message : "Failed to upload GPX file",
+        variant: "destructive",
       });
     } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
+      setUploading(false);
+    }
+  };
+
+  const handleGenerateLink = async (gpxFile: GPXFile) => {
+    try {
+      const link = await supabaseApi.generateNavigationLink(gpxFile.id, gpxFile.filename);
+      setNavigationLinks(prev => [link, ...prev]);
+      
+      toast({
+        title: "Link generated",
+        description: "Navigation link created successfully",
+      });
+    } catch (error) {
+      console.error('Generate link error:', error);
+      toast({
+        title: "Failed to generate link",
+        description: error instanceof Error ? error.message : "Could not create navigation link",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteFile = async (id: string) => {
+    try {
+      await supabaseApi.deleteGpxFile(id);
+      setGpxFiles(prev => prev.filter(f => f.id !== id));
+      setNavigationLinks(prev => prev.filter(l => l.gpx_file_id !== id));
+      
+      if (selectedGpx?.file.id === id) {
+        setSelectedGpx(null);
       }
+      
+      toast({
+        title: "File deleted",
+        description: "GPX file removed successfully",
+      });
+    } catch (error) {
+      console.error('Delete error:', error);
+      toast({
+        title: "Delete failed",
+        description: error instanceof Error ? error.message : "Could not delete GPX file",
+        variant: "destructive",
+      });
     }
   };
 
-  const generateNavigationLink = (gpxFile: GPXFile) => {
-    const token = uuidv4();
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(); // 24 hours
-    
-    const newLink: GeneratedLink = {
-      token,
-      gpxFileId: gpxFile.id,
-      filename: gpxFile.originalName,
-      used: false,
-      expiresAt,
-      createdAt: new Date().toISOString(),
-    };
-
-    setGeneratedLinks(prev => [newLink, ...prev]);
-    
-    const navigationUrl = `${window.location.origin}/navigate/${token}`;
-    navigator.clipboard.writeText(navigationUrl);
-    
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(`${window.location.origin}/navigate/${text}`);
     toast({
-      title: 'Navigation link generated',
-      description: 'Link copied to clipboard. Valid for 24 hours.',
+      title: "Copied to clipboard",
+      description: "Navigation link copied successfully",
     });
   };
 
-  const deleteGpxFile = (id: string) => {
-    setGpxFiles(prev => prev.filter(file => file.id !== id));
-    setGeneratedLinks(prev => prev.filter(link => link.gpxFileId !== id));
-    if (selectedGpx?.id === id) {
-      setSelectedGpx(null);
+  const handlePreviewFile = async (file: GPXFile) => {
+    try {
+      const content = await supabaseApi.getGpxFileContent(file.file_path);
+      setSelectedGpx({ file, content });
+    } catch (error) {
+      console.error('Error loading GPX content:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load GPX file content",
+        variant: "destructive",
+      });
     }
-    
-    toast({
-      title: 'GPX file deleted',
-      description: 'File and associated links have been removed.',
-    });
   };
 
   const formatFileSize = (bytes: number) => {
@@ -137,19 +188,44 @@ const AdminDashboard: React.FC = () => {
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
   };
 
-  const getActiveLinks = () => generatedLinks.filter(link => !link.used && new Date(link.expiresAt) > new Date());
+  const getActiveLinks = () => navigationLinks.filter(link => !link.used && new Date(link.expires_at) > new Date());
   const getActiveSessions = () => userSessions.filter(session => session.status === 'navigating');
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Card className="w-full max-w-md">
+          <CardContent className="p-8 text-center">
+            <RefreshCw className="w-8 h-8 animate-spin mx-auto mb-4 text-primary" />
+            <h2 className="text-xl font-semibold mb-2">Loading Dashboard</h2>
+            <p className="text-muted-foreground">Please wait...</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-7xl mx-auto">
-        <div className="mb-8">
-          <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
-            GPX Navigation Admin
-          </h1>
-          <p className="text-muted-foreground mt-2">
-            Manage GPX files, generate navigation links, and monitor user progress
-          </p>
+        <div className="mb-8 flex items-center justify-between">
+          <div>
+            <h1 className="text-4xl font-bold bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
+              GPX Navigation Admin
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              Manage GPX files, generate navigation links, and monitor user progress
+            </p>
+          </div>
+          <div className="flex items-center space-x-2">
+            <Badge variant={webSocketConnected ? "default" : "destructive"}>
+              {webSocketConnected ? "Live" : "Offline"}
+            </Badge>
+            <Button onClick={loadData} variant="outline" size="sm">
+              <RefreshCw className="w-4 h-4 mr-2" />
+              Refresh
+            </Button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
@@ -218,11 +294,11 @@ const AdminDashboard: React.FC = () => {
                   </div>
                   <Button 
                     onClick={() => fileInputRef.current?.click()}
-                    disabled={isUploading}
+                    disabled={uploading}
                     className="nav-gradient"
                   >
                     <Upload className="w-4 h-4 mr-2" />
-                    {isUploading ? 'Uploading...' : 'Upload GPX File'}
+                    {uploading ? 'Uploading...' : 'Upload GPX File'}
                   </Button>
                 </div>
               </CardContent>
@@ -242,16 +318,16 @@ const AdminDashboard: React.FC = () => {
                     gpxFiles.map((file) => (
                       <div key={file.id} className="flex items-center justify-between p-4 border rounded-lg">
                         <div className="flex-1">
-                          <h3 className="font-medium">{file.originalName}</h3>
+                          <h3 className="font-medium">{file.original_name}</h3>
                           <p className="text-sm text-muted-foreground">
-                            Uploaded {new Date(file.uploadedAt).toLocaleDateString()} • {formatFileSize(file.size)}
+                            Uploaded: {new Date(file.uploaded_at).toLocaleString()} • {formatFileSize(file.size)}
                           </p>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setSelectedGpx(file)}
+                            onClick={() => handlePreviewFile(file)}
                           >
                             <Eye className="w-4 h-4 mr-1" />
                             Preview
@@ -259,7 +335,7 @@ const AdminDashboard: React.FC = () => {
                           <Button
                             variant="default"
                             size="sm"
-                            onClick={() => generateNavigationLink(file)}
+                            onClick={() => handleGenerateLink(file)}
                             className="route-gradient"
                           >
                             <Link className="w-4 h-4 mr-1" />
@@ -268,7 +344,7 @@ const AdminDashboard: React.FC = () => {
                           <Button
                             variant="destructive"
                             size="sm"
-                            onClick={() => deleteGpxFile(file.id)}
+                            onClick={() => handleDeleteFile(file.id)}
                           >
                             <Trash2 className="w-4 h-4" />
                           </Button>
@@ -284,42 +360,38 @@ const AdminDashboard: React.FC = () => {
           <TabsContent value="links" className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Generated Navigation Links ({generatedLinks.length})</CardTitle>
+                <CardTitle>Generated Navigation Links ({navigationLinks.length})</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {generatedLinks.length === 0 ? (
+                  {navigationLinks.length === 0 ? (
                     <p className="text-muted-foreground text-center py-8">
                       No navigation links generated yet.
                     </p>
                   ) : (
-                    generatedLinks.map((link) => (
+                    navigationLinks.map((link) => (
                       <div key={link.token} className="flex items-center justify-between p-4 border rounded-lg">
                         <div className="flex-1">
                           <h3 className="font-medium">{link.filename}</h3>
                           <p className="text-sm text-muted-foreground">
-                            Created {new Date(link.createdAt).toLocaleString()}
+                            Created: {new Date(link.created_at).toLocaleString()}
                           </p>
                           <p className="text-xs text-muted-foreground">
-                            Expires {new Date(link.expiresAt).toLocaleString()}
+                            Expires: {new Date(link.expires_at).toLocaleString()}
                           </p>
                         </div>
                         <div className="flex items-center space-x-2">
                           <Badge variant={
                             link.used ? "secondary" : 
-                            new Date(link.expiresAt) < new Date() ? "destructive" : 
+                            new Date(link.expires_at) < new Date() ? "destructive" : 
                             "default"
                           }>
-                            {link.used ? "Used" : new Date(link.expiresAt) < new Date() ? "Expired" : "Active"}
+                            {link.used ? "Used" : new Date(link.expires_at) < new Date() ? "Expired" : "Active"}
                           </Badge>
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
-                              const url = `${window.location.origin}/navigate/${link.token}`;
-                              navigator.clipboard.writeText(url);
-                              toast({ title: 'Link copied to clipboard' });
-                            }}
+                            onClick={() => copyToClipboard(link.token)}
                           >
                             <Download className="w-4 h-4 mr-1" />
                             Copy Link
@@ -346,18 +418,21 @@ const AdminDashboard: React.FC = () => {
                     </p>
                   ) : (
                     getActiveSessions().map((session) => (
-                      <div key={session.userId} className="flex items-center justify-between p-4 border rounded-lg">
+                      <div key={session.id} className="flex items-center justify-between p-4 border rounded-lg">
                         <div className="flex-1">
-                          <h3 className="font-medium">User {session.userId.substring(0, 8)}</h3>
+                          <h3 className="font-medium">Session {session.token.substring(0, 8)}...</h3>
                           <p className="text-sm text-muted-foreground">
-                            Last update: {new Date(session.timestamp).toLocaleTimeString()}
+                            Last update: {new Date(session.updated_at).toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            User: {session.user_id}
                           </p>
                           <p className="text-xs text-muted-foreground">
                             Position: {session.lat.toFixed(6)}, {session.lon.toFixed(6)}
                           </p>
                         </div>
                         <Badge className="bg-success text-success-foreground">
-                          Navigating
+                          {session.status}
                         </Badge>
                       </div>
                     ))
@@ -376,7 +451,7 @@ const AdminDashboard: React.FC = () => {
                 {selectedGpx ? (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <h3 className="font-medium">{selectedGpx.originalName}</h3>
+                      <h3 className="font-medium">{selectedGpx.file.original_name}</h3>
                       <Button
                         variant="outline"
                         onClick={() => setSelectedGpx(null)}
@@ -386,7 +461,7 @@ const AdminDashboard: React.FC = () => {
                     </div>
                     <Map
                       className="h-96"
-                      gpxData={selectedGpx.gpxData}
+                      gpxData={selectedGpx.content}
                       showControls={false}
                     />
                   </div>

@@ -14,7 +14,113 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      gpx_files: {
+        Row: {
+          created_at: string
+          file_path: string
+          filename: string
+          id: string
+          original_name: string
+          size: number
+          updated_at: string
+          uploaded_at: string
+        }
+        Insert: {
+          created_at?: string
+          file_path: string
+          filename: string
+          id?: string
+          original_name: string
+          size: number
+          updated_at?: string
+          uploaded_at?: string
+        }
+        Update: {
+          created_at?: string
+          file_path?: string
+          filename?: string
+          id?: string
+          original_name?: string
+          size?: number
+          updated_at?: string
+          uploaded_at?: string
+        }
+        Relationships: []
+      }
+      navigation_links: {
+        Row: {
+          created_at: string
+          expires_at: string
+          filename: string
+          gpx_file_id: string
+          id: string
+          token: string
+          updated_at: string
+          used: boolean
+        }
+        Insert: {
+          created_at?: string
+          expires_at: string
+          filename: string
+          gpx_file_id: string
+          id?: string
+          token: string
+          updated_at?: string
+          used?: boolean
+        }
+        Update: {
+          created_at?: string
+          expires_at?: string
+          filename?: string
+          gpx_file_id?: string
+          id?: string
+          token?: string
+          updated_at?: string
+          used?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: "navigation_links_gpx_file_id_fkey"
+            columns: ["gpx_file_id"]
+            isOneToOne: false
+            referencedRelation: "gpx_files"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      user_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          lat: number
+          lon: number
+          status: string
+          token: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          lat: number
+          lon: number
+          status?: string
+          token: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          lat?: number
+          lon?: number
+          status?: string
+          token?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
