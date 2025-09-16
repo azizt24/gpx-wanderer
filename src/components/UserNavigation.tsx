@@ -35,10 +35,12 @@ const UserNavigation: React.FC = () => {
 
   useEffect(() => {
     if (!token) {
-      setNavState({ status: 'error' });
+      setError('No navigation token provided');
+      setLoading(false);
       return;
     }
 
+<<<<<<< HEAD
     const storedData = localStorage.getItem(`navigation_${token}`);
     if (storedData) {
       const { gpxData, filename } = JSON.parse(storedData);
@@ -66,6 +68,18 @@ const UserNavigation: React.FC = () => {
     }
   }, [token]);
 
+=======
+    loadNavigationData();
+
+    return () => {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+      realTimeService.disconnect();
+    };
+  }, [token]);
+
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
   const loadNavigationData = async () => {
     try {
       const data = await supabaseApi.getNavigationByToken(token!);

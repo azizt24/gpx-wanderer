@@ -1,23 +1,42 @@
 import { supabase } from "@/integrations/supabase/client";
+<<<<<<< HEAD
 import { SupabaseClient, SupabaseRealtimePayload } from '@supabase/supabase-js';
+=======
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
 
 export interface GPXFile {
   id: string;
   filename: string;
+<<<<<<< HEAD
   data: string;
   uploadedAt: string;
+=======
+  original_name: string;
+  uploaded_at: string;
+  size: number;
+  file_path: string;
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
 }
 
 export interface NavigationLink {
   id: string;
   token: string;
+<<<<<<< HEAD
   gpxFileId: string;
   createdAt: string;
+=======
+  gpx_file_id: string;
+  filename: string;
+  used: boolean;
+  expires_at: string;
+  created_at: string;
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
 }
 
 export interface UserSession {
   id: string;
   token: string;
+<<<<<<< HEAD
   location: [number, number];
   startedAt: string;
   completedAt?: string;
@@ -32,11 +51,33 @@ export class RealTimeService {
   connect(token?: string): Promise<void> {
     return new Promise((resolve) => {
       this.channel = this.supabase.channel('user-sessions-changes')
+=======
+  user_id: string;
+  lat: number;
+  lon: number;
+  status: 'navigating' | 'completed' | 'expired';
+  created_at: string;
+  updated_at: string;
+}
+
+// Real-time WebSocket service for live updates
+class RealTimeService {
+  private channel: any = null;
+  private listeners: ((data: any) => void)[] = [];
+
+  connect(token?: string): Promise<void> {
+    return new Promise((resolve) => {
+      this.channel = supabase.channel('user-sessions-changes')
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
         .on('postgres_changes', {
           event: '*',
           schema: 'public',
           table: 'user_sessions'
+<<<<<<< HEAD
         }, (payload: SupabaseRealtimePayload<unknown>) => {
+=======
+        }, (payload) => {
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
           this.listeners.forEach(listener => {
             listener({
               type: 'userLocationUpdate',
@@ -44,7 +85,11 @@ export class RealTimeService {
             });
           });
         })
+<<<<<<< HEAD
         .subscribe((status: string) => {
+=======
+        .subscribe((status) => {
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
           if (status === 'SUBSCRIBED') {
             console.log('Real-time connection established', token ? `for token: ${token}` : '(admin)');
             resolve();
@@ -55,19 +100,31 @@ export class RealTimeService {
 
   disconnect(): void {
     if (this.channel) {
+<<<<<<< HEAD
       this.supabase.removeChannel(this.channel);
+=======
+      supabase.removeChannel(this.channel);
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
       this.channel = null;
     }
     this.listeners = [];
     console.log('Real-time connection disconnected');
   }
 
+<<<<<<< HEAD
   send(data: unknown): void {
+=======
+  send(data: any): void {
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
     // Location updates are handled via updateUserLocation API call
     console.log('Real-time sending:', data);
   }
 
+<<<<<<< HEAD
   onMessage(callback: (data: { type: string; payload: unknown }) => void): void {
+=======
+  onMessage(callback: (data: any) => void): void {
+>>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
     this.listeners.push(callback);
   }
 
