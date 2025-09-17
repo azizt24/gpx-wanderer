@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -40,35 +40,6 @@ const UserNavigation: React.FC = () => {
       return;
     }
 
-<<<<<<< HEAD
-    const storedData = localStorage.getItem(`navigation_${token}`);
-    if (storedData) {
-      const { gpxData, filename } = JSON.parse(storedData);
-      const startCoord = getFirstGpxCoordinate(gpxData);
-
-      navigator.geolocation.getCurrentPosition((pos) => {
-        const userLocation: [number, number] = [pos.coords.latitude, pos.coords.longitude];
-        setNavState({
-          status: 'ready',
-          gpxData,
-          fileName: filename,
-          targetLocation: startCoord,
-          currentLocation: userLocation,
-        });
-      }, () => {
-        setNavState({
-          status: 'ready',
-          gpxData,
-          fileName: filename,
-          targetLocation: startCoord,
-        });
-      });
-    } else {
-      setNavState({ status: 'error' });
-    }
-  }, [token]);
-
-=======
     loadNavigationData();
 
     return () => {
@@ -79,7 +50,6 @@ const UserNavigation: React.FC = () => {
     };
   }, [token]);
 
->>>>>>> ed4e41b764ecd0bd3a38149e4df9a61a4b859f7c
   const loadNavigationData = async () => {
     try {
       const data = await supabaseApi.getNavigationByToken(token!);
@@ -87,20 +57,20 @@ const UserNavigation: React.FC = () => {
         setError('Navigation link is invalid, expired, or already used.');
         return;
       }
-      
+
       const firstCoord = getFirstGpxCoordinate(data.gpxData);
       setNavState({
         status: 'ready',
         gpxData: data.gpxData,
         fileName: data.filename,
         targetLocation: firstCoord,
-        distance: 2.1, // This would be calculated from GPX data
+        distance: 2.1,
         estimatedTime: 25,
         progress: 0,
         currentInstruction: 'Head to the starting point',
         nextInstruction: 'Follow the blue route'
       });
-      
+
       await connectWebSocket();
     } catch (error) {
       console.error('Error loading navigation data:', error);
@@ -132,39 +102,35 @@ const UserNavigation: React.FC = () => {
     setIsTracking(true);
     setNavState(prev => ({ ...prev, status: 'navigating', progress: 0 }));
 
-    // Start watching position
     const id = navigator.geolocation.watchPosition(
       async (position) => {
         const { latitude, longitude } = position.coords;
         const newLocation: [number, number] = [latitude, longitude];
-        
+
         setNavState(prev => ({
           ...prev,
           currentLocation: newLocation,
-          progress: Math.min((prev.progress || 0) + 5, 100), // Simulate progress
+          progress: Math.min((prev.progress || 0) + 5, 100),
         }));
 
-        // Send real-time updates
         if (realTimeService.isConnectedState()) {
           realTimeService.send({
             type: 'gpsUpdate',
             payload: {
               token,
-              lat: position.coords.latitude,
-              lon: position.coords.longitude,
+              lat: latitude,
+              lon: longitude,
               timestamp: new Date().toISOString()
             }
           });
         }
 
-        // Update location via API (this will trigger real-time updates)
         try {
-          await supabaseApi.updateUserLocation(token!, position.coords.latitude, position.coords.longitude);
+          await supabaseApi.updateUserLocation(token!, latitude, longitude);
         } catch (error) {
           console.error('Failed to update location via API:', error);
         }
 
-        // Update instructions based on progress
         const progress = navState.progress || 0;
         if (progress > 80) {
           setNavState(prev => ({
@@ -196,11 +162,7 @@ const UserNavigation: React.FC = () => {
           variant: 'destructive',
         });
       },
-      {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 1000
-      }
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 1000 }
     );
 
     setWatchId(id);
@@ -249,7 +211,7 @@ const UserNavigation: React.FC = () => {
     }
   };
 
-  const getStatusColor = (): "default" | "secondary" | "destructive" => {
+  const getStatusColor = (): 'default' | 'secondary' | 'destructive' => {
     switch (navState.status) {
       case 'ready':
         return 'default';
@@ -317,7 +279,6 @@ const UserNavigation: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Navigation Header */}
       <div className="bg-card border-b shadow-sm">
         <div className="max-w-4xl mx-auto p-4">
           <div className="flex items-center justify-between">
@@ -342,7 +303,7 @@ const UserNavigation: React.FC = () => {
                 </div>
               </div>
             </div>
-            
+
             <div className="flex items-center space-x-2">
               {navState.status === 'ready' && (
                 <Button onClick={startNavigation} className="nav-gradient">
@@ -361,7 +322,6 @@ const UserNavigation: React.FC = () => {
         </div>
       </div>
 
-      {/* Navigation Instructions */}
       {navState.status === 'navigating' && (
         <div className="bg-primary text-primary-foreground shadow-nav">
           <div className="max-w-4xl mx-auto p-4">
@@ -383,7 +343,6 @@ const UserNavigation: React.FC = () => {
         </div>
       )}
 
-      {/* Map */}
       <div className="flex-1">
         <Map
           className="h-[calc(100vh-120px)]"
@@ -401,7 +360,6 @@ const UserNavigation: React.FC = () => {
         />
       </div>
 
-      {/* Completion Card */}
       {navState.status === 'completed' && (
         <div className="absolute inset-0 bg-background/80 backdrop-blur-sm flex items-center justify-center">
           <Card className="w-full max-w-md shadow-float">
